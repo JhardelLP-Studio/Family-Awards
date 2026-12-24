@@ -1,0 +1,9 @@
+Coloca aquí tus archivos de audio para la ceremonia:
+
+1. suspenso.mp3
+   -> Se reproduce en la pantalla "Entre los nominados están..." y durante la apertura del sobre hasta que revelas al ganador.
+
+2. presentacion.mp3
+   -> Se reproduce en la portada de presentación y tras revelar al ganador (cuando resumePresentationAfterReveal está activo).
+
+Nota: Si tus archivos tienen otro nombre o extensión (.m4a, .wav, .ogg), puedes actualizar las rutas en "data.js" dentro de CEREMONY_CONFIG.audio, o cargarlos temporalmente desde el panel lateral de la página.

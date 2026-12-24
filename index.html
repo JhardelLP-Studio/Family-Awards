@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Family Awards — Ceremonia &amp; Cartas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Great+Vibes&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Atmósfera de gala en pantalla (no se imprime) -->
+  <div class="spotlight-beam" aria-hidden="true"></div>
+  <canvas id="particles-canvas" aria-hidden="true"></canvas>
+
+  <!-- Botón discreto en esquina para reabrir el panel lateral cuando esté oculto (no se imprime) -->
+  <button type="button" class="btn sidebar-reopen-btn" id="btn-show-sidebar" title="Mostrar controles">
+    ☰
+  </button>
+
+  <div class="app-shell">
+    <!-- Panel Lateral de Controles y Nominaciones (no se imprime) -->
+    <aside class="control-sidebar" id="control-sidebar">
+      <div class="sidebar-header">
+        <div>
+          <div class="brand-badge" id="brand-title">Family Awards</div>
+          <div class="slide-counter" id="slide-counter">Intro</div>
+        </div>
+        <button type="button" class="btn btn-icon" id="btn-hide-sidebar" title="Ocultar panel para apreciar mejor la carta">✕</button>
+      </div>
+
+      <!-- Reproducción en pasos (→ abre nominados -> sobre -> revela ganador) -->
+      <section class="sidebar-section">
+        <div class="section-title">Control de Ceremonia</div>
+
+        <button type="button" class="btn btn-gold btn-full btn-reveal-main" id="btn-reveal-winner" disabled title="Revelar al ganador cuando la carta esté lista (→ o Enter)">
+          ✨ Revelar Ganador
+        </button>
+
+        <div class="btn-grid-2">
+          <button type="button" class="btn" id="btn-prev" title="Paso anterior (←)">◀ Anterior</button>
+          <button type="button" class="btn" id="btn-next" title="Siguiente paso / Revelar (→)">Siguiente ▶</button>
+        </div>
+
+        <div class="btn-grid-2">
+          <button type="button" class="btn" id="btn-replay" title="Repetir paso actual (R)">↻ Repetir</button>
+          <button type="button" class="btn" id="btn-fullscreen" title="Modo pantalla completa">⛶ Pantalla</button>
+        </div>
+
+        <div class="auto-play-box">
+          <div class="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <button type="button" class="btn btn-full btn-subtle" id="btn-play-pause" title="Avance y revelación automática continua (Espacio)">
+            ▶ Auto-Play Continuo
+          </button>
+        </div>
+
+        <div class="field-group">
+          <label for="transition-select" class="field-label">Estilo de transición</label>
+          <select id="transition-select" class="select-transition">
+            <option value="auto">Según data.js (Auto)</option>
+            <option value="envelope-reveal">Sobre + Carta (Estilo Oscar)</option>
+            <option value="spotlight-curtain">Spotlight Gala</option>
+            <option value="slide-cinematic">Deslizamiento Cinemático</option>
+            <option value="flip-reveal">Giro 3D Dorado</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Control de Audio (Presentación y Suspenso) -->
+      <section class="sidebar-section sidebar-audio">
+        <div class="section-title-row">
+          <span class="section-title">Audio de Gala</span>
+          <button type="button" class="btn btn-icon" id="btn-toggle-audio" title="Activar o silenciar audio">🔊</button>
+        </div>
+
+        <div class="audio-track-row">
+          <div class="audio-track-info">
+            <span class="audio-track-name">Presentación</span>
+            <span class="audio-track-status" id="audio-status-pres">Pendiente</span>
+          </div>
+          <label class="btn btn-icon audio-pick-btn" title="Cargar archivo de presentación">
+            📂
+            <input type="file" id="input-audio-pres" accept="audio/*" hidden>
+          </label>
+        </div>
+
+        <div class="audio-track-row">
+          <div class="audio-track-info">
+            <span class="audio-track-name">Nominados / Suspenso</span>
+            <span class="audio-track-status" id="audio-status-susp">Cargando...</span>
+          </div>
+          <label class="btn btn-icon audio-pick-btn" title="Cargar archivo de suspenso">
+            📂
+            <input type="file" id="input-audio-susp" accept="audio/*" hidden>
+          </label>
+        </div>
+
+        <div class="audio-track-row">
+          <div class="audio-track-info">
+            <span class="audio-track-name">Ganador (desde 4:10)</span>
+            <span class="audio-track-status" id="audio-status-reveal">Cargando...</span>
+          </div>
+          <label class="btn btn-icon audio-pick-btn" title="Cargar archivo para ganador">
+            📂
+            <input type="file" id="input-audio-reveal" accept="audio/*" hidden>
+          </label>
+        </div>
+      </section>
+
+      <!-- Lista de nominaciones (sin mostrar nombres de ganadores) -->
+      <section class="sidebar-section sidebar-nominations">
+        <div class="section-title">Nominaciones</div>
+        <div class="dots-nav" id="dots-nav"></div>
+      </section>
+
+      <!-- Impresión (solo la carta) -->
+      <section class="sidebar-section sidebar-print">
+        <div class="section-title">Impresión (Solo Carta)</div>
+        <div class="btn-grid-2">
+          <select id="print-theme-select" class="select-transition" title="Color de fondo al imprimir">
+            <option value="light-white">Hoja Blanca</option>
+            <option value="light-ivory">Marfil Suave</option>
+            <option value="dark-gala">Fondo Negro</option>
+          </select>
+          <select id="print-layout-select" class="select-transition" title="Tamaño de impresión">
+            <option value="card-5x7">Carta 5×7"</option>
+            <option value="full-page">Hoja Completa</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-gold btn-full" id="btn-print-current" title="Imprimir solo la carta visible">
+          🖨️ Imprimir Carta Actual
+        </button>
+        <button type="button" class="btn btn-full" id="btn-print-all" title="Imprimir todas las cartas (1 por página)">
+          🖨️ Imprimir Todas las Cartas
+        </button>
+      </section>
+    </aside>
+
+    <!-- Escenario principal amplio -->
+    <main class="theater-stage">
+      <!-- Escena 0: Portada de ceremonia -->
+      <section class="intro-screen" id="intro-screen">
+        <div id="intro-statuette-slot"></div>
+        <div class="intro-edition" id="intro-edition"></div>
+        <h1 class="intro-title" id="intro-title">Family Awards</h1>
+        <p class="intro-subtitle" id="intro-subtitle"></p>
+        <button type="button" class="btn btn-gold" id="btn-start-ceremony" style="padding: 13px 28px; font-size: 14px;">
+          ▶ Iniciar Ceremonia
+        </button>
+        <p class="intro-hint">Usa la flecha derecha (→) para pasar de los nominados al sobre, y volver a pulsarla para revelar al ganador. Al imprimir, solo saldrá la carta.</p>
+      </section>
+
+      <!-- Escena intermedia: "Entre los nominados están..." (no se imprime) -->
+      <section class="nominees-stage" id="nominees-stage" aria-live="polite">
+        <div class="nominees-frame">
+          <div class="nominees-eyebrow" id="nominees-eyebrow">Nominación #01</div>
+          <h2 class="nominees-category" id="nominees-category">Categoría</h2>
+          <div class="nominees-divider"></div>
+          <div class="nominees-heading" id="nominees-heading">Entre los nominados están...</div>
+          <div class="nominees-grid" id="nominees-grid"></div>
+          <div class="nominees-footer-hint">Pulsa → para abrir el sobre</div>
+        </div>
+      </section>
+
+      <!-- Banner dramático de nominación antes de revelar al ganador -->
+      <div class="envelope-teaser" id="envelope-teaser">
+        <span class="teaser-eyebrow" id="teaser-eyebrow">Nominación</span>
+        <span class="teaser-category" id="teaser-category">Categoría</span>
+        <span class="teaser-prompt" id="teaser-prompt">Y el ganador es...</span>
+      </div>
+
+      <!-- Conjunto Sobre + Carta + Reacción lateral del ganador -->
+      <div class="stage-arena" id="stage-arena">
+        <div class="ensemble-viewport" id="ensemble-viewport">
+          <div class="ensemble" id="ensemble">
+
+          <!-- SOBRE NEGRO CON FORRO DORADO ESTRELLADO (NO SE IMPRIME) -->
+          <div class="envelope" aria-hidden="true">
+            <div class="envelope-shadow"></div>
+            <div class="envelope-back"></div>
+
+            <!-- Solapa triangular con forro dorado y estrellas blancas -->
+            <div class="envelope-flap">
+              <div class="flap-face flap-lining">
+                <svg viewBox="0 0 390 220" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="lining-gold-grad" x1="15%" y1="0%" x2="85%" y2="100%">
+                      <stop offset="0%" stop-color="#c39c3e"/>
+                      <stop offset="38%" stop-color="#efd47c"/>
+                      <stop offset="70%" stop-color="#d4af4d"/>
+                      <stop offset="100%" stop-color="#ae852c"/>
+                    </linearGradient>
+                    <pattern id="lining-stars-pattern" width="66" height="66" patternUnits="userSpaceOnUse">
+                      <g fill="#fffdf3" opacity="0.88">
+                        <path d="M16 8 L17.4 13.5 L22.5 11.5 L18.6 15.5 L22.5 19.5 L17.4 17.5 L16 23 L14.6 17.5 L9.5 19.5 L13.4 15.5 L9.5 11.5 L14.6 13.5 Z"/>
+                        <path d="M48 24 L49 28 L52.5 26.5 L49.8 29.5 L52.5 32.5 L49 31 L48 35 L47 31 L43.5 32.5 L46.2 29.5 L43.5 26.5 L47 28 Z" opacity="0.72"/>
+                        <path d="M27 46 L28.2 50.5 L32 49 L29 52 L32 55 L28.2 53.5 L27 58 L25.8 53.5 L22 55 L25 52 L22 49 L25.8 50.5 Z" opacity="0.82"/>
+                        <circle cx="52" cy="10" r="1.2" opacity="0.65"/>
+                        <circle cx="10" cy="42" r="1.1" opacity="0.55"/>
+                        <circle cx="56" cy="54" r="1.3" opacity="0.6"/>
+                      </g>
+                    </pattern>
+                  </defs>
+                  <polygon points="195,0 390,220 0,220" fill="#171618"/>
+                  <polygon points="195,18 370,214 20,214" fill="url(#lining-gold-grad)"/>
+                  <polygon points="195,18 370,214 20,214" fill="url(#lining-stars-pattern)"/>
+                </svg>
+              </div>
+
+              <div class="flap-face flap-exterior">
+                <div class="flap-exterior-shape"></div>
+                <div class="envelope-seal" id="envelope-seal-text">FAMILY AWARDS</div>
+              </div>
+            </div>
+
+            <div class="envelope-pocket">
+              <div class="envelope-pocket-base"></div>
+            </div>
+          </div>
+
+          <!-- CARTA DEL PREMIO (ÚNICO ELEMENTO IMPRIMIBLE) -->
+          <div class="award-card-wrap">
+            <div class="crop-frame">
+              <article class="award-card" id="active-award-card"></article>
+            </div>
+          </div>
+
+          </div>
+        </div>
+
+        <!-- Panel lateral derecho: imágenes graciosas tras revelar al ganador (no se imprime) -->
+        <aside class="winner-reaction-dock" id="winner-reaction-dock" aria-label="Reacción del ganador"></aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- Mazo oculto usado únicamente al hacer clic en "Imprimir Todas" -->
+  <section id="print-deck" aria-hidden="true"></section>
+
+  <!-- Datos iterables separados de la lógica -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
