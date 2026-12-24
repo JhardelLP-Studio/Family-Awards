@@ -627,7 +627,6 @@
         <div class="reaction-img-wrap">
           <img class="reaction-img" src="${escapeHtml(encodeURI(resolved.winnerImage.src))}" alt="Reacción del ganador">
         </div>
-        ${resolved.winnerImage.caption ? `<figcaption class="reaction-caption">${escapeHtml(resolved.winnerImage.caption)}</figcaption>` : ""}
       </figure>
     `;
 

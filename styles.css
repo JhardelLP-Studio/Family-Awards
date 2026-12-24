@@ -782,17 +782,19 @@ body.sidebar-collapsed .control-sidebar {
 
 .reaction-img-wrap {
   width: 100%;
-  aspect-ratio: 16 / 10;
   overflow: hidden;
   border-radius: 6px;
   background: #0c0c0f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .reaction-img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 22%;
+  height: auto;
+  max-height: 380px;
+  object-fit: contain;
   display: block;
 }
 

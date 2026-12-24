@@ -47,15 +47,11 @@ const CEREMONY_CONFIG = {
     transitionType: "envelope-reveal",// "envelope-reveal" | "spotlight-curtain" | "slide-cinematic" | "flip-reveal"
     loop: false,                      // true: reinicia desde el inicio al terminar en Auto-Play
     enableParticles: true,            // true: partículas doradas flotantes en el escenario
-    defaultWinnerImages: [            // Pool de imágenes que rotan (se muestra 1 por ganador en el lateral derecho)
-      {
-        src: "assets/where-version-of-this-meme-where-hes-happy-and-the-paper-v0-otiebwh9eb3g1.webp",
-        caption: "¡El ganador leyendo su diploma!"
-      },
-      {
-        src: "assets/15174012944701.jpg",
-        caption: "¡Emoción total por el premio!"
-      }
+    defaultWinnerImages: [            // Pool de imágenes que rotan (se muestra 1 por ganador en el lateral derecho, sin texto)
+      "assets/where-version-of-this-meme-where-hes-happy-and-the-paper-v0-otiebwh9eb3g1.webp",
+      "assets/15174012944701.jpg",
+      "assets/channels4_profile.jpg",
+      "assets/images.jpg"
     ]
   },
 
