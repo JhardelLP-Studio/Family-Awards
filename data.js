@@ -41,12 +41,13 @@ const CEREMONY_CONFIG = {
     introDurationMs: 4000,            // Duración de la portada en modo Auto-Play (ms)
     nomineesDurationMs: 5500,         // Duración de "Entre los nominados están..." en Auto-Play (ms)
     suspensePauseMs: 1600,            // Pausa antes de revelar en Auto-Play (en modo manual espera flecha →)
-    winnerImagesDelayMs: 1000,        // Espera tras anunciar al ganador antes de mostrar las imágenes (ms)
+    winnerImagesDelayMs: 1000,        // Espera tras anunciar al ganador antes de iniciar la aparición (ms)
+    winnerImageFadeMs: 2000,          // Duración del efecto de opacidad 0 -> 1 (ms)
     slideDurationMs: 13500,           // Tiempo del sobre + lectura en modo Auto-Play (ms)
     transitionType: "envelope-reveal",// "envelope-reveal" | "spotlight-curtain" | "slide-cinematic" | "flip-reveal"
     loop: false,                      // true: reinicia desde el inicio al terminar en Auto-Play
     enableParticles: true,            // true: partículas doradas flotantes en el escenario
-    defaultWinnerImages: [            // Imágenes graciosas que aparecen a la derecha tras revelar al ganador
+    defaultWinnerImages: [            // Pool de imágenes que rotan (se muestra 1 por ganador en el lateral derecho)
       {
         src: "assets/where-version-of-this-meme-where-hes-happy-and-the-paper-v0-otiebwh9eb3g1.webp",
         caption: "¡El ganador leyendo su diploma!"
@@ -75,7 +76,7 @@ const CEREMONY_CONFIG = {
  * - category      (string, requerido) : Nombre de la categoría (tipografía serif dorada)
  * - description   (string, requerido) : Dedicatoria o motivo humorístico
  * - nominees      (array, opcional)   : Lista para "Entre los nominados están..." (strings u objetos { name, note })
- * - winnerImages  (array, opcional)   : Imágenes específicas para ese ganador (si se omite usa defaultWinnerImages)
+ * - winnerImage   (string|obj, opcional): Imagen específica para ese ganador (si se omite rota defaultWinnerImages)
  * - envelopeHint  (string, opcional)  : Texto de suspenso antes de abrir el sobre en pantalla
  * - nominationLabel(string, opcional) : Texto mostrado en el menú lateral (sin revelar ganador)
  * - awardedLabel  (string, opcional)  : Reemplaza defaultAwardedLabel solo en esta carta

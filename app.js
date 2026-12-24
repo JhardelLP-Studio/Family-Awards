@@ -351,7 +351,7 @@
     `;
   }
 
-  function resolveAwardItem(item) {
+  function resolveAwardItem(item, index) {
     const rawNominees = Array.isArray(item.nominees) ? item.nominees : [];
     const nominees = rawNominees.map((entry) => {
       if (typeof entry === "string") {
@@ -360,14 +360,20 @@
       return { name: entry?.name || "", note: entry?.note || "" };
     }).filter((n) => n.name);
 
-    const defaultImgs = Array.isArray(cfg.video?.defaultWinnerImages) ? cfg.video.defaultWinnerImages : [];
-    const rawImgs = Array.isArray(item.winnerImages) ? item.winnerImages : defaultImgs;
-    const winnerImages = rawImgs.map((img) => {
-      if (typeof img === "string") {
-        return { src: img, caption: "" };
-      }
-      return { src: img?.src || "", caption: img?.caption || "" };
-    }).filter((img) => img.src);
+    const pool = Array.isArray(cfg.video?.defaultWinnerImages) ? cfg.video.defaultWinnerImages : [];
+    let chosenImg = null;
+    if (item.winnerImage) {
+      chosenImg = typeof item.winnerImage === "string"
+        ? { src: item.winnerImage, caption: "" }
+        : { src: item.winnerImage.src || "", caption: item.winnerImage.caption || "" };
+    } else if (pool.length > 0) {
+      const idx = (typeof index === "number" ? index : 0) % pool.length;
+      const entry = pool[idx];
+      chosenImg = typeof entry === "string"
+        ? { src: entry, caption: "" }
+        : { src: entry?.src || "", caption: entry?.caption || "" };
+    }
+    const winnerImage = chosenImg && chosenImg.src ? chosenImg : null;
 
     return {
       id: item.id || "award",
@@ -377,7 +383,7 @@
       category: item.category || "Categoría Especial",
       nominationLabel: item.nominationLabel || item.category || "Nominación",
       nominees,
-      winnerImages,
+      winnerImage,
       winnerName: item.winnerName || "Ganador",
       description: item.description || "",
       signature: item.signature || cfg.signature || "",
@@ -462,7 +468,7 @@
   function buildPrintDeck() {
     dom.printDeck.innerHTML = awards
       .map((raw, idx) => {
-        const resolved = resolveAwardItem(raw);
+        const resolved = resolveAwardItem(raw, idx);
         return `
           <div class="print-page">
             <div class="crop-frame">
@@ -597,40 +603,38 @@
   function updateStageScale() {
     const stageRect = dom.theaterStage?.getBoundingClientRect();
     const availH = Math.max(300, (stageRect ? stageRect.height : window.innerHeight) - 36);
-    const hasReactions = dom.stageArena?.classList.contains("has-reactions") && window.innerWidth >= 900;
-    const reactionReserve = hasReactions ? Math.min(315, window.innerWidth * 0.24 + 28) : 40;
-    const availW = Math.max(260, (stageRect ? stageRect.width : window.innerWidth) - reactionReserve);
+    const availW = Math.max(280, (stageRect ? stageRect.width : window.innerWidth) - 40);
     const scale = Math.min(1, availH / 750, availW / 540);
     document.documentElement.style.setProperty("--stage-scale", scale.toFixed(3));
   }
 
   function hideWinnerReactions() {
-    dom.stageArena?.classList.remove("has-reactions");
-    dom.winnerReactionDock?.classList.remove("is-visible");
-    if (dom.winnerReactionDock) {
-      dom.winnerReactionDock.innerHTML = "";
-    }
-    updateStageScale();
+    if (!dom.winnerReactionDock) return;
+    dom.winnerReactionDock.classList.add("is-instant-hide");
+    dom.winnerReactionDock.classList.remove("is-visible");
+    dom.winnerReactionDock.innerHTML = "";
   }
 
   function showWinnerReactions(resolved) {
-    if (!dom.winnerReactionDock || !resolved.winnerImages.length) return;
-    dom.winnerReactionDock.innerHTML = resolved.winnerImages
-      .map((img, i) => `
-        <figure class="reaction-card" style="--img-i: ${i}">
-          <div class="reaction-img-wrap">
-            <img class="reaction-img" src="${escapeHtml(encodeURI(img.src))}" alt="Reacción del ganador">
-          </div>
-          ${img.caption ? `<figcaption class="reaction-caption">${escapeHtml(img.caption)}</figcaption>` : ""}
-        </figure>
-      `)
-      .join("");
+    if (!dom.winnerReactionDock || !resolved.winnerImage) return;
+    const fadeMs = Math.max(200, (cfg.video && cfg.video.winnerImageFadeMs) ?? 2000);
+    dom.winnerReactionDock.style.setProperty("--reaction-fade-ms", `${fadeMs}ms`);
+    dom.winnerReactionDock.classList.remove("is-visible");
+    dom.winnerReactionDock.classList.add("is-instant-hide");
 
-    dom.stageArena.classList.add("has-reactions");
-    updateStageScale();
-    requestAnimationFrame(() => {
-      dom.winnerReactionDock.classList.add("is-visible");
-    });
+    dom.winnerReactionDock.innerHTML = `
+      <figure class="reaction-card">
+        <div class="reaction-img-wrap">
+          <img class="reaction-img" src="${escapeHtml(encodeURI(resolved.winnerImage.src))}" alt="Reacción del ganador">
+        </div>
+        ${resolved.winnerImage.caption ? `<figcaption class="reaction-caption">${escapeHtml(resolved.winnerImage.caption)}</figcaption>` : ""}
+      </figure>
+    `;
+
+    // Forzar reflow con opacity: 0 antes de iniciar la transición pura de 0 -> 1 en 2 segundos
+    void dom.winnerReactionDock.offsetWidth;
+    dom.winnerReactionDock.classList.remove("is-instant-hide");
+    dom.winnerReactionDock.classList.add("is-visible");
   }
 
   // ========================================================================
@@ -659,7 +663,7 @@
   }
 
   function showNomineesScene(index) {
-    const resolved = resolveAwardItem(awards[index]);
+    const resolved = resolveAwardItem(awards[index], index);
     const numLabel = String(index + 1).padStart(2, "0");
 
     clearAllTimers();
@@ -709,7 +713,7 @@
 
   function startEnvelopeStage(restartAudio) {
     const safeIndex = state.currentIndex;
-    const resolved = resolveAwardItem(awards[safeIndex]);
+    const resolved = resolveAwardItem(awards[safeIndex], safeIndex);
     const activeTransition = dom.transitionSelect.value === "auto"
       ? resolved.transitionType
       : dom.transitionSelect.value;
@@ -769,7 +773,7 @@
   function goToAward(index, options) {
     if (!awards.length) return;
     const safeIndex = Math.max(0, Math.min(awards.length - 1, index));
-    const resolved = resolveAwardItem(awards[safeIndex]);
+    const resolved = resolveAwardItem(awards[safeIndex], safeIndex);
     const skipNominees = Boolean(options && options.skipNominees);
 
     if (!skipNominees && resolved.nominees.length > 0) {
@@ -792,8 +796,8 @@
     updateRevealButtonState();
     syncAudioForStage("revealed", false);
 
-    // Esperar 1 segundo tras anunciar al ganador antes de mostrar suavemente las imágenes del lateral derecho
-    const resolved = resolveAwardItem(awards[state.currentIndex]);
+    // Mostrar suavemente (opacidad 0 -> 1 en 2 segundos) la imagen correspondiente en el lateral derecho
+    const resolved = resolveAwardItem(awards[state.currentIndex], state.currentIndex);
     const delayMs = Math.max(0, (cfg.video && cfg.video.winnerImagesDelayMs) ?? 1000);
     schedulePhase(() => {
       if (state.revealStage === "revealed") {
@@ -956,7 +960,7 @@
 
   function printSingleCard() {
     if (state.showingIntro || state.revealStage === "nominees") {
-      dom.awardCard.innerHTML = buildCardHtml(resolveAwardItem(awards[state.currentIndex]), "active");
+      dom.awardCard.innerHTML = buildCardHtml(resolveAwardItem(awards[state.currentIndex], state.currentIndex), "active");
     }
     document.body.classList.remove("print-all");
     document.body.classList.add("print-single");
@@ -1167,7 +1171,7 @@
     bindEvents();
 
     if (awards.length) {
-      dom.awardCard.innerHTML = buildCardHtml(resolveAwardItem(awards[0]), "active");
+      dom.awardCard.innerHTML = buildCardHtml(resolveAwardItem(awards[0], 0), "active");
     }
 
     if (state.showingIntro) {
