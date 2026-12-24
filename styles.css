@@ -752,13 +752,14 @@ body.sidebar-collapsed .control-sidebar {
 /* Lateral derecho: 1 sola imagen con aparición pura de opacidad 0 -> 1 en 2 segundos */
 .winner-reaction-dock {
   position: absolute;
-  right: 20px;
+  right: 18px;
   top: 50%;
   transform: translateY(-50%);
-  width: clamp(190px, 21%, 285px);
+  width: var(--reaction-w, clamp(175px, 20%, 285px));
   z-index: 15;
   opacity: 0;
   pointer-events: none;
+  will-change: opacity;
   transition: opacity var(--reaction-fade-ms, 2000ms) ease;
 }
 

@@ -66,20 +66,22 @@
     phaseTimers: [],
     autoPlayTimer: null,
     progressRaf: null,
+    reactionToken: 0,
     slideStartedAt: 0,
     currentSlideDuration: 13500
   };
 
   // ========================================================================
-  // GESTOR DE AUDIO (MÚSICA DE PRESENTACIÓN + AUDIO DE SUSPENSO)
+  // GESTOR DE AUDIO (MÚSICA DE PRESENTACIÓN + SUSPENSO + GANADORES ROTATIVOS)
   // ========================================================================
   const audioCfg = cfg.audio || {};
   const audioCtrl = {
     muted: audioCfg.enabled === false,
     unlocked: false,
+    manualRevealOverride: null,
     pres: { el: new Audio(), loaded: false, fadeTimer: null, src: audioCfg.presentationTrack || "" },
     susp: { el: new Audio(), loaded: false, fadeTimer: null, src: audioCfg.suspenseTrack || "" },
-    reveal: { el: new Audio(), loaded: false, fadeTimer: null, src: audioCfg.revealTrack || "" }
+    reveal: { el: new Audio(), loaded: false, fadeTimer: null, src: "" }
   };
 
   function markSlotReady(slot, statusEl, label) {
@@ -95,14 +97,18 @@
     slot.el.preload = "auto";
     slot.el.volume = 0;
 
-    const shortName = src ? src.split("/").pop() : "";
+    const getDisplayLabel = () => {
+      if (slot.label) return `♪ ${slot.label}`;
+      if (slot.src) return `✓ ${decodeURI(slot.src.split("/").pop())}`;
+      return "✓ Audio listo";
+    };
 
     slot.el.addEventListener("loadedmetadata", () => {
-      markSlotReady(slot, statusEl, shortName ? `✓ ${shortName}` : "✓ Audio listo");
+      markSlotReady(slot, statusEl, getDisplayLabel());
     });
 
     slot.el.addEventListener("canplay", () => {
-      markSlotReady(slot, statusEl, shortName ? `✓ ${shortName}` : "✓ Audio listo");
+      markSlotReady(slot, statusEl, getDisplayLabel());
     });
 
     slot.el.addEventListener("error", () => {
@@ -162,27 +168,66 @@
       clearInterval(slot.fadeTimer);
       slot.fadeTimer = null;
     }
+    if (slot.pendingPlayHandler) {
+      slot.el.removeEventListener("loadedmetadata", slot.pendingPlayHandler);
+      slot.pendingPlayHandler = null;
+    }
 
     const startAt = Math.max(0, Number(startTimeSec) || 0);
+    let seekDone = false;
     const applySeek = () => {
       try {
         slot.el.currentTime = startAt;
+        seekDone = true;
       } catch (_) {}
+    };
+
+    const startPlayback = () => {
+      slot.pendingPlayHandler = null;
+      if (audioCtrl.muted || !slot.src) return;
+      if (startAt > 0 && !seekDone) {
+        applySeek();
+      }
+      slot.el.volume = 0;
+      slot.el.play().then(() => {
+        if (startAt > 0 && Math.abs(slot.el.currentTime - startAt) > 1.5) {
+          applySeek();
+        }
+        fadeAudioTo(slot, targetVolume, fadeMs, false);
+      }).catch(() => {});
     };
 
     if (slot.el.readyState >= 1) {
       applySeek();
-    } else if (startAt > 0) {
-      slot.el.addEventListener("loadedmetadata", applySeek, { once: true });
+      startPlayback();
+    } else {
+      slot.pendingPlayHandler = startPlayback;
+      slot.el.addEventListener("loadedmetadata", startPlayback, { once: true });
     }
+  }
 
-    slot.el.volume = 0;
-    slot.el.play().then(() => {
-      if (startAt > 0 && Math.abs(slot.el.currentTime - startAt) > 1.5) {
-        applySeek();
+  function preloadWinnerTrackForAward(index) {
+    if (audioCtrl.manualRevealOverride || !awards.length) return;
+    const resolved = resolveAwardItem(awards[index], index);
+    const track = resolved.revealTrack;
+    if (!track || !track.src) return;
+
+    const encoded = /^(blob:|data:|https?:)/i.test(track.src) ? track.src : encodeURI(track.src);
+    audioCtrl.reveal.label = track.label || track.src.split("/").pop();
+    if (audioCtrl.reveal.src !== encoded) {
+      if (audioCtrl.reveal.fadeTimer) {
+        clearInterval(audioCtrl.reveal.fadeTimer);
+        audioCtrl.reveal.fadeTimer = null;
       }
-      fadeAudioTo(slot, targetVolume, fadeMs, false);
-    }).catch(() => {});
+      audioCtrl.reveal.el.pause();
+      audioCtrl.reveal.src = encoded;
+      audioCtrl.reveal.el.src = encoded;
+    }
+    if (dom.audioStatusReveal) {
+      dom.audioStatusReveal.textContent = `♪ ${audioCtrl.reveal.label}`;
+      dom.audioStatusReveal.classList.add("is-ready");
+      dom.audioStatusReveal.title = track.src;
+    }
   }
 
   function syncAudioForStage(stage, restartSuspense) {
@@ -190,8 +235,10 @@
 
     const presVol = audioCfg.presentationVolume ?? 0.65;
     const suspVol = audioCfg.suspenseVolume ?? 0.85;
-    const revVol = audioCfg.revealVolume ?? 0.9;
-    const revStart = Number(audioCfg.revealStartTimeSec) || 0;
+    const currentAward = awards[state.currentIndex] ? resolveAwardItem(awards[state.currentIndex], state.currentIndex) : null;
+    const revealTrack = audioCtrl.manualRevealOverride || (currentAward ? currentAward.revealTrack : null);
+    const revVol = revealTrack ? (revealTrack.volume ?? audioCfg.revealVolume ?? 0.9) : (audioCfg.revealVolume ?? 0.9);
+    const revStart = revealTrack ? (Number(revealTrack.startTimeSec) || 0) : (Number(audioCfg.revealStartTimeSec) || 0);
 
     if (stage === "intro") {
       fadeAudioTo(audioCtrl.susp, 0, 500, true);
@@ -248,13 +295,17 @@
       dom.audioStatusSusp,
       `Esperando ${audioCfg.suspenseTrack || "archivo"}`
     );
+    const firstAwardTrack = awards.length ? resolveAwardItem(awards[0], 0).revealTrack : null;
     setupAudioSlot(
       audioCtrl.reveal,
-      audioCfg.revealTrack,
+      firstAwardTrack ? firstAwardTrack.src : (audioCfg.revealTrack || ""),
       false,
       dom.audioStatusReveal,
-      `Esperando ${audioCfg.revealTrack || "archivo"}`
+      "Esperando música de ganador"
     );
+    if (awards.length) {
+      preloadWinnerTrackForAward(0);
+    }
 
     updateAudioToggleBtn();
 
@@ -286,6 +337,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const url = URL.createObjectURL(file);
+      audioCtrl.manualRevealOverride = { src: url, startTimeSec: 0, volume: audioCfg.revealVolume ?? 0.9, label: file.name };
       audioCtrl.reveal.src = url;
       audioCtrl.reveal.el.src = url;
       dom.audioStatusReveal.textContent = `✓ ${file.name}`;
@@ -375,6 +427,39 @@
     }
     const winnerImage = chosenImg && chosenImg.src ? chosenImg : null;
 
+    // Pool rotativo de músicas para el ganador
+    const trackPool = Array.isArray(cfg.audio?.revealTracks) ? cfg.audio.revealTracks : [];
+    let chosenTrack = null;
+    if (item.revealTrack) {
+      chosenTrack = typeof item.revealTrack === "string"
+        ? { src: item.revealTrack, startTimeSec: 0, volume: cfg.audio?.revealVolume ?? 0.9, label: item.revealTrack.split("/").pop() }
+        : {
+            src: item.revealTrack.src || "",
+            startTimeSec: Number(item.revealTrack.startTimeSec) || 0,
+            volume: item.revealTrack.volume ?? (cfg.audio?.revealVolume ?? 0.9),
+            label: item.revealTrack.label || (item.revealTrack.src || "").split("/").pop()
+          };
+    } else if (trackPool.length > 0) {
+      const tIdx = (typeof index === "number" ? index : 0) % trackPool.length;
+      const entry = trackPool[tIdx];
+      chosenTrack = typeof entry === "string"
+        ? { src: entry, startTimeSec: 0, volume: cfg.audio?.revealVolume ?? 0.9, label: entry.split("/").pop() }
+        : {
+            src: entry?.src || "",
+            startTimeSec: Number(entry?.startTimeSec) || 0,
+            volume: entry?.volume ?? (cfg.audio?.revealVolume ?? 0.9),
+            label: entry?.label || (entry?.src || "").split("/").pop()
+          };
+    } else if (cfg.audio?.revealTrack) {
+      chosenTrack = {
+        src: cfg.audio.revealTrack,
+        startTimeSec: Number(cfg.audio.revealStartTimeSec) || 0,
+        volume: cfg.audio.revealVolume ?? 0.9,
+        label: cfg.audio.revealTrack.split("/").pop()
+      };
+    }
+    const revealTrack = chosenTrack && chosenTrack.src ? chosenTrack : null;
+
     return {
       id: item.id || "award",
       ceremonyTitle: item.ceremonyTitle || cfg.ceremonyTitle || "Family Awards",
@@ -384,6 +469,7 @@
       nominationLabel: item.nominationLabel || item.category || "Nominación",
       nominees,
       winnerImage,
+      revealTrack,
       winnerName: item.winnerName || "Ganador",
       description: item.description || "",
       signature: item.signature || cfg.signature || "",
@@ -602,13 +688,21 @@
 
   function updateStageScale() {
     const stageRect = dom.theaterStage?.getBoundingClientRect();
-    const availH = Math.max(300, (stageRect ? stageRect.height : window.innerHeight) - 36);
-    const availW = Math.max(280, (stageRect ? stageRect.width : window.innerWidth) - 40);
+    const stageW = stageRect ? stageRect.width : window.innerWidth;
+    const stageH = stageRect ? stageRect.height : window.innerHeight;
+    const availH = Math.max(300, stageH - 36);
+    const availW = Math.max(280, stageW - 40);
     const scale = Math.min(1, availH / 750, availW / 540);
     document.documentElement.style.setProperty("--stage-scale", scale.toFixed(3));
+
+    // Calcular ancho máximo de la imagen derecha sin tocar el sobre ni empujar la carta
+    const freeRight = (stageW - 500 * scale) / 2;
+    const reactionW = Math.max(115, Math.min(285, freeRight - 24));
+    document.documentElement.style.setProperty("--reaction-w", `${Math.round(reactionW)}px`);
   }
 
   function hideWinnerReactions() {
+    state.reactionToken += 1;
     if (!dom.winnerReactionDock) return;
     dom.winnerReactionDock.classList.add("is-instant-hide");
     dom.winnerReactionDock.classList.remove("is-visible");
@@ -618,22 +712,43 @@
   function showWinnerReactions(resolved) {
     if (!dom.winnerReactionDock || !resolved.winnerImage) return;
     const fadeMs = Math.max(200, (cfg.video && cfg.video.winnerImageFadeMs) ?? 2000);
+    const imgSrc = encodeURI(resolved.winnerImage.src);
+    const token = ++state.reactionToken;
+
     dom.winnerReactionDock.style.setProperty("--reaction-fade-ms", `${fadeMs}ms`);
-    dom.winnerReactionDock.classList.remove("is-visible");
     dom.winnerReactionDock.classList.add("is-instant-hide");
+    dom.winnerReactionDock.classList.remove("is-visible");
 
-    dom.winnerReactionDock.innerHTML = `
-      <figure class="reaction-card">
-        <div class="reaction-img-wrap">
-          <img class="reaction-img" src="${escapeHtml(encodeURI(resolved.winnerImage.src))}" alt="Reacción del ganador">
-        </div>
-      </figure>
-    `;
+    const preloader = new Image();
+    preloader.src = imgSrc;
 
-    // Forzar reflow con opacity: 0 antes de iniciar la transición pura de 0 -> 1 en 2 segundos
-    void dom.winnerReactionDock.offsetWidth;
-    dom.winnerReactionDock.classList.remove("is-instant-hide");
-    dom.winnerReactionDock.classList.add("is-visible");
+    const triggerFadeIn = () => {
+      if (token !== state.reactionToken || state.revealStage !== "revealed") return;
+      dom.winnerReactionDock.innerHTML = `
+        <figure class="reaction-card">
+          <div class="reaction-img-wrap">
+            <img class="reaction-img" src="${escapeHtml(imgSrc)}" alt="Reacción del ganador">
+          </div>
+        </figure>
+      `;
+
+      // Dos frames garantizan opacity: 0 con transición activa antes de pasar a opacity: 1
+      requestAnimationFrame(() => {
+        if (token !== state.reactionToken || state.revealStage !== "revealed") return;
+        dom.winnerReactionDock.classList.remove("is-instant-hide");
+        requestAnimationFrame(() => {
+          if (token !== state.reactionToken || state.revealStage !== "revealed") return;
+          dom.winnerReactionDock.classList.add("is-visible");
+        });
+      });
+    };
+
+    if (preloader.complete && preloader.naturalWidth > 0) {
+      triggerFadeIn();
+    } else {
+      preloader.onload = triggerFadeIn;
+      preloader.onerror = hideWinnerReactions;
+    }
   }
 
   // ========================================================================
@@ -697,6 +812,7 @@
     dom.nomineesStage.classList.add("is-active");
 
     updateIndicators();
+    preloadWinnerTrackForAward(index);
     syncAudioForStage("nominees", true);
 
     if (state.isPlaying) {
@@ -740,6 +856,7 @@
     }
 
     updateIndicators();
+    preloadWinnerTrackForAward(safeIndex);
     syncAudioForStage("opening", Boolean(restartAudio));
     dom.ensemble.className = "ensemble";
 

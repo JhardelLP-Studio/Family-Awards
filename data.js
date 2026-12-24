@@ -24,11 +24,30 @@ const CEREMONY_CONFIG = {
     enabled: true,
     presentationTrack: "audio/presentacion.mp3", // Música opcional de portada / presentación
     suspenseTrack: "AWARDS MUSIC. THEME 8 _ ÉPIC MUSIC _ EMOTIONAL INSTRUMENTAL MUSIC _ Música para entrega de premios..mp3", // Audio de "Entre los nominados están..." y apertura del sobre
-    revealTrack: "audio/ABBA - The Winner Takes It All.mp3", // Música triunfal al revelar al ganador
-    revealStartTimeSec: 250,                     // Inicia en 4:10 (4*60 + 10 = 250 segundos)
+    // Pool rotativo de músicas para el momento de revelar al ganador (1 distinta por ganador)
+    revealTracks: [
+      {
+        src: "audio/ABBA - The Winner Takes It All.mp3",
+        startTimeSec: 250,                       // Inicia en 4:10
+        volume: 0.9,
+        label: "ABBA - The Winner Takes It All (4:10)"
+      },
+      {
+        src: "audio/Tame Impala - The Less I Know The Better (Audio).mp3",
+        startTimeSec: 157,                       // Inicia en 2:37 (clímax)
+        volume: 0.85,
+        label: "Tame Impala - The Less I Know The Better"
+      },
+      {
+        src: "audio/con esta canción vas a bailar aunque no quieras.mp3",
+        startTimeSec: 0,                         // Inicia en 0:00 (Stayin' Alive)
+        volume: 0.85,
+        label: "Stayin' Alive"
+      }
+    ],
     presentationVolume: 0.65,                    // Volumen de 0.0 a 1.0
     suspenseVolume: 0.85,                        // Volumen de 0.0 a 1.0
-    revealVolume: 0.9,                           // Volumen de 0.0 a 1.0
+    revealVolume: 0.9,                           // Volumen de respaldo si se define revealTrack individual
     loopPresentation: true,
     loopSuspense: true,
     resumePresentationAfterReveal: false         // false para que suene completo el tema del ganador
@@ -47,11 +66,15 @@ const CEREMONY_CONFIG = {
     transitionType: "envelope-reveal",// "envelope-reveal" | "spotlight-curtain" | "slide-cinematic" | "flip-reveal"
     loop: false,                      // true: reinicia desde el inicio al terminar en Auto-Play
     enableParticles: true,            // true: partículas doradas flotantes en el escenario
-    defaultWinnerImages: [            // Pool de imágenes que rotan (se muestra 1 por ganador en el lateral derecho, sin texto)
+    defaultWinnerImages: [            // Pool de imágenes que rotan (1 por ganador en el lateral derecho, sin texto)
       "assets/where-version-of-this-meme-where-hes-happy-and-the-paper-v0-otiebwh9eb3g1.webp",
-      "assets/15174012944701.jpg",
       "assets/channels4_profile.jpg",
-      "assets/images.jpg"
+      "assets/images (2).jpg",
+      "assets/15174012944701.jpg",
+      "assets/its-peak-thragg.png",
+      "assets/images.jpg",
+      "assets/peak-its-peak.png",
+      "assets/images (1).jpg"
     ]
   },
 
@@ -73,6 +96,7 @@ const CEREMONY_CONFIG = {
  * - description   (string, requerido) : Dedicatoria o motivo humorístico
  * - nominees      (array, opcional)   : Lista para "Entre los nominados están..." (strings u objetos { name, note })
  * - winnerImage   (string|obj, opcional): Imagen específica para ese ganador (si se omite rota defaultWinnerImages)
+ * - revealTrack   (string|obj, opcional): Música específica al revelar ({ src, startTimeSec, volume } o ruta; si se omite rota revealTracks)
  * - envelopeHint  (string, opcional)  : Texto de suspenso antes de abrir el sobre en pantalla
  * - nominationLabel(string, opcional) : Texto mostrado en el menú lateral (sin revelar ganador)
  * - awardedLabel  (string, opcional)  : Reemplaza defaultAwardedLabel solo en esta carta
